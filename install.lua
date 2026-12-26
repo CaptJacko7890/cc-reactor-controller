@@ -1,5 +1,15 @@
 -- Installer: wget run https://raw.githubusercontent.com/CaptJacko7890/cc-reactor-controller/main/install.lua
-local base = "https://raw.githubusercontent.com/CaptJacko7890/cc-reactor-controller/main/"
+local repo = "CaptJacko7890/cc-reactor-controller"
+local ref = "main"
+-- ask GitHub for the newest commit so we skip its few-minute file cache
+local api = http.get("https://api.github.com/repos/" .. repo .. "/commits/main", { ["User-Agent"] = "cc-reactor-installer" })
+if api then
+  local sha = api.readAll():match('"sha"%s*:%s*"(%x+)"')
+  api.close()
+  if sha then ref = sha end
+end
+local base = "https://raw.githubusercontent.com/" .. repo .. "/" .. ref .. "/"
+print("Installing version " .. ref:sub(1, 7))
 
 local function get(name, dest)
   local res, err = http.get(base .. name .. "?t=" .. os.epoch("utc"))
