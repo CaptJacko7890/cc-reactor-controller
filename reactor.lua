@@ -2,7 +2,7 @@
 -- Built for a 2x3 advanced monitor at text scale 0.5 (36 x 38 characters).
 -- Settings are saved in /reactor.cfg
 
-local VERSION = "1.4"
+local VERSION = "1.5"
 local CFG_FILE = "/reactor.cfg"
 
 ---------------------------------------------------------------- config
@@ -373,6 +373,11 @@ local function drawMain()
 
   local sp = Canvas.new(26, 4, colors.black)
   graph(sp, hist["1m"].samples, "buf", 100, function(v) return bufColor(v) == colors.lime and colors.green or bufColor(v) end)
+  for _, p in ipairs({ cfg.bufMin, cfg.bufMax }) do
+    local y = sp.ph - round(p / 100 * sp.ph) + 1
+    for x = 1, sp.pw, 3 do if sp.p[y] and sp.p[y][x] == colors.black then sp:set(x, y, colors.gray) end end
+  end
+  for x = 1, sp.pw do if sp.p[sp.ph][x] == colors.black then sp:set(x, sp.ph, colors.gray) end end
   sp:draw(10, 14)
   text(10, 18, "last 1 min", colors.lightGray)
   rtext(W - 1, 18, "now", colors.lightGray)
