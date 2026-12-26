@@ -1,8 +1,8 @@
 -- Reactor Controller for Extreme Reactors 2 (passive cooled) on CC:Tweaked
--- Built for a 2x3 advanced monitor at text scale 0.5 (36 x 38 characters).
+-- Built for a 2x3 (36 x 38) or 2x4 (36 x 52) advanced monitor at text scale 0.5.
 -- Settings are saved in /reactor.cfg
 
-local VERSION = "1.6"
+local VERSION = "1.7"
 local CFG_FILE = "/reactor.cfg"
 
 ---------------------------------------------------------------- config
@@ -188,6 +188,7 @@ end
 ---------------------------------------------------------------- drawing
 local win            -- off-screen buffer on the monitor
 local W, H = 36, 38
+local TALL = false   -- true on a 2x4 monitor (52 rows): one-page layout
 local buttons = {}
 
 local function hex(c) return colors.toBlit(c) end
@@ -334,6 +335,7 @@ local function drawHeader()
   else st, col = cfg.auto and "AUTO" or "MANUAL", colors.lime end
   rtext(W - 1, 1, st, col, colors.blue)
   local tabs = { { "main", "MAIN" }, { "graph", "GRAPHS" }, { "set", "SETTINGS" } }
+  if TALL then tabs = { { "main", "MAIN" }, { "set", "SETTINGS" } } end
   local tw = math.floor(W / #tabs)
   for i, t in ipairs(tabs) do
     local x1 = (i - 1) * tw + 1
@@ -344,47 +346,96 @@ local function drawHeader()
   end
 end
 
-local function drawMain()
-  -- buffer gauge
-  local g = Canvas.new(6, 15, colors.gray)
+-- frame: grey axis on the left and bottom, dotted grid lines at the given %s
+local function frame(cv, grid)
+  for _, p in ipairs(grid) do
+    local y = cv.ph - round(p / 100 * cv.ph) + 1
+    for x = 2, cv.pw, 4 do if cv.p[y] and cv.p[y][x] == colors.black then cv:set(x, y, colors.gray) end end
+  end
+  cv:rect(1, 1, 1, cv.ph, colors.gray)
+  for x = 2, cv.pw do if cv.p[cv.ph][x] == colors.black then cv:set(x, cv.ph, colors.gray) end end
+end
+
+local function bufGraphColor(v) return bufColor(v) == colors.lime and colors.green or bufColor(v) end
+
+local function rangeButtons(y)
+  local bx = W - 1
+  for i = #RANGES, 1, -1 do
+    local r = RANGES[i]
+    local lbl = " " .. r.id .. " "
+    local sel = S.range == r.id
+    button(bx - #lbl + 1, y, bx, y, lbl, sel and colors.black or colors.white, sel and colors.white or colors.gray,
+      function() S.range = r.id end)
+    bx = bx - #lbl - 1
+  end
+end
+
+-- generation bars with the drain drawn as an orange line
+local function genGraph(rows, samples)
+  local maxV = 1
+  for _, s in ipairs(samples) do maxV = math.max(maxV, s.gen, s.drain) end
+  maxV = maxV * 1.1
+  local g = Canvas.new(W - 5, rows, colors.black)
+  graph(g, samples, "gen", maxV, function() return colors.green end, 2)
+  local n = #samples
+  if n > 0 then
+    local w = g.pw - 1
+    for x = 1, w do
+      local s = samples[math.min(n, math.floor((x - 1) * n / w) + 1)]
+      local y = g.ph - round(clamp(s.drain / maxV, 0, 1) * (g.ph - 1))
+      g:set(x + 1, y, colors.orange)
+    end
+  end
+  frame(g, { 50 })
+  return g, maxV
+end
+
+-- buffer gauge, big number, rod bar and energy text, starting at row y
+local function drawBufferBlock(y, gaugeRows, withSpark)
+  local g = Canvas.new(6, gaugeRows, colors.gray)
   local n = round(clamp(S.buf, 0, 100) / 100 * g.ph)
   g:rect(1, g.ph - n + 1, g.pw, g.ph, bufColor(S.buf))
   local yMax = g.ph - round(cfg.bufMax / 100 * g.ph) + 1
   local yMin = g.ph - round(cfg.bufMin / 100 * g.ph) + 1
   g:rect(1, yMax, g.pw, yMax, colors.white)
   g:rect(1, yMin, g.pw, yMin, colors.white)
-  g:draw(2, 4)
+  g:draw(2, y)
 
-  text(10, 4, "BUFFER", colors.lightGray)
-  drawBigNumber(10, 5, tostring(round(S.buf)) .. "%", bufColor(S.buf))
-  vbar(34, 5, 2, 5, S.rod, colors.lightBlue, true):draw(34, 5)
+  text(10, y, "BUFFER", colors.lightGray)
+  drawBigNumber(10, y + 1, tostring(round(S.buf)) .. "%", bufColor(S.buf))
+  vbar(34, y + 1, 2, 5, S.rod, colors.lightBlue, true):draw(34, y + 1)
 
-  text(10, 11, fmt(S.stored) .. " / " .. fmt(S.cap) .. " FE", colors.white)
-  rtext(W - 1, 11, round(S.rod) .. "%", colors.lightBlue)
+  text(10, y + 7, fmt(S.stored) .. " / " .. fmt(S.cap) .. " FE", colors.white)
+  rtext(W - 1, y + 7, round(S.rod) .. "%", colors.lightBlue)
   local net = S.gen - S.drain
-  text(10, 12, (net >= 0 and "+" or "") .. fmt(net), net >= 0 and colors.lime or colors.orange)
-  text(10 + #fmt(net) + (net >= 0 and 1 or 0), 12, " FE/t net", colors.white)
-  rtext(W - 1, 12, "rods", colors.lightGray)
+  text(10, y + 8, (net >= 0 and "+" or "") .. fmt(net), net >= 0 and colors.lime or colors.orange)
+  text(10 + #fmt(net) + (net >= 0 and 1 or 0), y + 8, " FE/t net", colors.white)
+  rtext(W - 1, y + 8, "rods", colors.lightGray)
   local eta
   if math.abs(net) < 1 then eta = "steady"
   elseif net > 0 then eta = "full in " .. fmtTime((S.cap - S.stored) / net / 20)
   else eta = "empty in " .. fmtTime(S.stored / -net / 20) end
-  text(10, 13, eta, colors.lightGray)
+  text(10, y + 9, eta, colors.lightGray)
 
-  local sp = Canvas.new(26, 4, colors.black)
-  graph(sp, hist["1m"].samples, "buf", 100, function(v) return bufColor(v) == colors.lime and colors.green or bufColor(v) end)
-  for _, p in ipairs({ cfg.bufMin, cfg.bufMax }) do
-    local y = sp.ph - round(p / 100 * sp.ph) + 1
-    for x = 1, sp.pw, 3 do if sp.p[y] and sp.p[y][x] == colors.black then sp:set(x, y, colors.gray) end end
+  if withSpark then
+    local sp = Canvas.new(26, 4, colors.black)
+    graph(sp, hist["1m"].samples, "buf", 100, bufGraphColor)
+    for _, p in ipairs({ cfg.bufMin, cfg.bufMax }) do
+      local py = sp.ph - round(p / 100 * sp.ph) + 1
+      for x = 1, sp.pw, 3 do if sp.p[py] and sp.p[py][x] == colors.black then sp:set(x, py, colors.gray) end end
+    end
+    for x = 1, sp.pw do if sp.p[sp.ph][x] == colors.black then sp:set(x, sp.ph, colors.gray) end end
+    sp:draw(10, y + 10)
+    text(10, y + 14, "last 1 min", colors.lightGray)
+    rtext(W - 1, y + 14, "now", colors.lightGray)
   end
-  for x = 1, sp.pw do if sp.p[sp.ph][x] == colors.black then sp:set(x, sp.ph, colors.gray) end end
-  sp:draw(10, 14)
-  text(10, 18, "last 1 min", colors.lightGray)
-  rtext(W - 1, 18, "now", colors.lightGray)
+end
 
-  -- core
-  text(2, 20, "CORE", colors.white)
-  rtext(W - 1, 20, "rods " .. round(S.rod) .. "% in", colors.white)
+-- core picture, temperatures and fuel text, starting at row y
+local function drawCoreBlock(y, compact)
+  local o = y - 20
+  text(2, 20 + o, "CORE", colors.white)
+  rtext(W - 1, 20 + o, "rods " .. round(S.rod) .. "% in", colors.white)
   local core = Canvas.new(23, 8, colors.gray)
   core:rect(3, 3, core.pw - 2, core.ph - 2, colors.black)
   local count = clamp(#S.rods, 1, 12)
@@ -402,51 +453,74 @@ local function drawMain()
     core:rect(x1, top, x1 + colW - 1, top + round(lvl / 100 * (hgt - 1)), colors.lightGray)
     core:rect(x1, top, x1 + colW - 1, top, colors.lightBlue)
   end
-  core:draw(2, 21)
+  core:draw(2, 21 + o)
   local tmax = math.max(cfg.scramTemp, 1)
-  vbar(27, 21, 4, 7, S.caseT / tmax * 100, colors.orange):draw(27, 21)
-  vbar(32, 21, 4, 7, S.fuelT / tmax * 100, colors.red):draw(32, 21)
-  text(27, 28, "CASE", colors.white)
-  text(32, 28, "FUEL", colors.white)
-  text(2, 29, round(S.caseT) .. " / " .. round(S.fuelT) .. " C", colors.lightGray)
+  vbar(27, 21 + o, 4, 7, S.caseT / tmax * 100, colors.orange):draw(27, 21 + o)
+  vbar(32, 21 + o, 4, 7, S.fuelT / tmax * 100, colors.red):draw(32, 21 + o)
+  text(27, 28 + o, "CASE", colors.white)
+  text(32, 28 + o, "FUEL", colors.white)
+  text(2, 29 + o, round(S.caseT) .. " / " .. round(S.fuelT) .. " C", colors.lightGray)
   local coreTxt = (cfg.coreSize ~= "" and (cfg.coreSize .. "  ") or "") .. S.rodCount .. " ctrl rods"
-  rtext(W - 1, 29, coreTxt, colors.lightGray)
+  rtext(W - 1, 29 + o, coreTxt, colors.lightGray)
 
-  text(2, 31, "\7", colors.green) text(4, 31, "GEN " .. fmt(S.gen), colors.white)
+  if compact then o = o - 1 end
+  text(2, 31 + o, "\7", colors.green) text(4, 31 + o, "GEN " .. fmt(S.gen), colors.white)
   local d = "DRAIN " .. fmt(S.drain)
-  rtext(W - 1, 31, d, colors.white) text(W - #d - 2, 31, "\7", colors.orange)
-  text(2, 32, "fuel " .. round(S.fuel / S.fuelMax * 100) .. "%", colors.lightGray)
-  rtext(W - 1, 32, "waste " .. fmt(S.waste) .. " mB", colors.lightGray)
-  text(2, 33, "eff " .. (S.fuelUse > 0 and fmt(S.gen / S.fuelUse) or "-") .. " FE/mB", colors.lightGray)
-  rtext(W - 1, 33, string.format("%.3f mB/t", S.fuelUse), colors.lightGray)
+  rtext(W - 1, 31 + o, d, colors.white) text(W - #d - 2, 31 + o, "\7", colors.orange)
+  text(2, 32 + o, "fuel " .. round(S.fuel / S.fuelMax * 100) .. "%", colors.lightGray)
+  rtext(W - 1, 32 + o, "waste " .. fmt(S.waste) .. " mB", colors.lightGray)
+  text(2, 33 + o, "eff " .. (S.fuelUse > 0 and fmt(S.gen / S.fuelUse) or "-") .. " FE/mB", colors.lightGray)
+  rtext(W - 1, 33 + o, string.format("%.3f mB/t", S.fuelUse), colors.lightGray)
+end
+
+local function drawMain()
+  drawBufferBlock(4, 15, true)
+  drawCoreBlock(20, false)
+end
+
+-- 2x4 monitor: history graphs on top, then buffer and core, all on one page
+local function drawMainTall()
+  local h = hist[S.range]
+  text(2, 4, "BUFFER %", colors.white) text(11, 4, "- rods", colors.lightBlue)
+  rangeButtons(4)
+  local c = Canvas.new(W - 5, 8, colors.black)
+  graph(c, h.samples, "buf", 100, bufGraphColor, 2)
+  frame(c, {})
+  for _, p in ipairs({ cfg.bufMin, cfg.bufMax }) do
+    local py = c.ph - round(p / 100 * c.ph) + 1
+    for x = 2, c.pw, 3 do c:set(x, py, colors.white) end
+  end
+  local n = #h.samples
+  if n > 0 then
+    local w = c.pw - 1
+    for x = 1, w do
+      local s = h.samples[math.min(n, math.floor((x - 1) * n / w) + 1)]
+      local py = c.ph - round(clamp(s.rod / 100, 0, 1) * (c.ph - 1))
+      c:set(x + 1, py, colors.lightBlue)
+    end
+  end
+  c:draw(5, 5)
+  text(2, 5, "100", colors.lightGray) text(2, 8, " 50", colors.lightGray) text(2, 12, "  0", colors.lightGray)
+
+  text(2, 14, "FE/t", colors.white)
+  text(8, 14, "\7 GEN", colors.green) text(15, 14, "\7 DRAIN", colors.orange)
+  local g, maxV = genGraph(7, h.samples)
+  g:draw(5, 15)
+  rtext(W - 1, 14, "max " .. fmt(maxV), colors.lightGray) text(2, 21, "  0", colors.lightGray)
+  text(5, 22, "-" .. S.range, colors.lightGray) rtext(W - 1, 22, "now", colors.lightGray)
+
+  drawBufferBlock(24, 10, false)
+  drawCoreBlock(35, true)
 end
 
 local function drawGraphs()
   local h = hist[S.range]
   text(2, 4, "BUFFER %", colors.white)
-  local bx = W - 1
-  for i = #RANGES, 1, -1 do
-    local r = RANGES[i]
-    local lbl = " " .. r.id .. " "
-    local sel = S.range == r.id
-    button(bx - #lbl + 1, 4, bx, 4, lbl, sel and colors.black or colors.white, sel and colors.white or colors.gray,
-      function() S.range = r.id end)
-    bx = bx - #lbl - 1
-  end
-
-  -- frame: grey axis on the left and bottom, dotted grid lines at the given %s
-  local function frame(cv, grid)
-    for _, p in ipairs(grid) do
-      local y = cv.ph - round(p / 100 * cv.ph) + 1
-      for x = 2, cv.pw, 4 do if cv.p[y] and cv.p[y][x] == colors.black then cv:set(x, y, colors.gray) end end
-    end
-    cv:rect(1, 1, 1, cv.ph, colors.gray)
-    for x = 2, cv.pw do if cv.p[cv.ph][x] == colors.black then cv:set(x, cv.ph, colors.gray) end end
-  end
+  rangeButtons(4)
 
   -- rows: buffer 5..13, FE/t 15..22, rods 24..H-6, time axis H-5
   local c = Canvas.new(W - 5, 9, colors.black)
-  graph(c, h.samples, "buf", 100, function(v) return bufColor(v) == colors.lime and colors.green or bufColor(v) end, 2)
+  graph(c, h.samples, "buf", 100, bufGraphColor, 2)
   frame(c, {})
   for _, p in ipairs({ cfg.bufMin, cfg.bufMax }) do
     local y = c.ph - round(p / 100 * c.ph) + 1
@@ -457,21 +531,7 @@ local function drawGraphs()
 
   text(2, 14, "FE/t", colors.white)
   text(8, 14, "\7 GEN", colors.green) text(15, 14, "\7 DRAIN", colors.orange)
-  local maxV = 1
-  for _, s in ipairs(h.samples) do maxV = math.max(maxV, s.gen, s.drain) end
-  maxV = maxV * 1.1
-  local g = Canvas.new(W - 5, 8, colors.black)
-  graph(g, h.samples, "gen", maxV, function() return colors.green end, 2)
-  local n = #h.samples
-  if n > 0 then
-    local w = g.pw - 1
-    for x = 1, w do
-      local s = h.samples[math.min(n, math.floor((x - 1) * n / w) + 1)]
-      local y = g.ph - round(clamp(s.drain / maxV, 0, 1) * (g.ph - 1))
-      g:set(x + 1, y, colors.orange)
-    end
-  end
-  frame(g, { 50 })
+  local g, maxV = genGraph(8, h.samples)
   g:draw(5, 15)
   rtext(W - 1, 14, "max " .. fmt(maxV), colors.lightGray) text(2, 22, "  0", colors.lightGray)
 
@@ -543,6 +603,8 @@ end
 local function draw()
   if not mon then return end
   W, H = mon.getSize()
+  TALL = H >= 50
+  if TALL and S.tab == "graph" then S.tab = "main" end
   if not win then win = window.create(mon, 1, 1, W, H, false) end
   win.reposition(1, 1, W, H)
   win.setVisible(false)
@@ -555,7 +617,7 @@ local function draw()
     text(2, 7, "Connect the reactor's computer", colors.white)
     text(2, 8, "port to this computer, or with", colors.white)
     text(2, 9, "wired modems (right-click them).", colors.white)
-  elseif S.tab == "main" then drawMain()
+  elseif S.tab == "main" then if TALL then drawMainTall() else drawMain() end
   elseif S.tab == "graph" then drawGraphs()
   else drawSettings() end
   drawFooter()

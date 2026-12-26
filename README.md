@@ -1,7 +1,7 @@
 # CC Reactor Controller
 
 A touch-screen controller for a **passively cooled Extreme Reactors 2** reactor, for **CC:Tweaked**.
-Made for a **2 wide × 3 tall advanced monitor** (text scale 0.5, 36 × 38 characters).
+Made for a **2 wide × 3 tall** (36 × 38 characters) or **2 wide × 4 tall** (36 × 52) advanced monitor at text scale 0.5. On a 2×4 the graphs move onto the main page and the GRAPHS tab goes away.
 
 Inspired by [Kasra-G/ReactorController](https://github.com/Kasra-G/ReactorController).
 
