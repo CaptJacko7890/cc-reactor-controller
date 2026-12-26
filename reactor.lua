@@ -2,7 +2,7 @@
 -- Built for a 2x3 advanced monitor at text scale 0.5 (36 x 38 characters).
 -- Settings are saved in /reactor.cfg
 
-local VERSION = "1.5"
+local VERSION = "1.6"
 local CFG_FILE = "/reactor.cfg"
 
 ---------------------------------------------------------------- config
@@ -434,23 +434,33 @@ local function drawGraphs()
     bx = bx - #lbl - 1
   end
 
-  local c = Canvas.new(W - 5, 10, colors.black)
+  -- frame: grey axis on the left and bottom, dotted grid lines at the given %s
+  local function frame(cv, grid)
+    for _, p in ipairs(grid) do
+      local y = cv.ph - round(p / 100 * cv.ph) + 1
+      for x = 2, cv.pw, 4 do if cv.p[y] and cv.p[y][x] == colors.black then cv:set(x, y, colors.gray) end end
+    end
+    cv:rect(1, 1, 1, cv.ph, colors.gray)
+    for x = 2, cv.pw do if cv.p[cv.ph][x] == colors.black then cv:set(x, cv.ph, colors.gray) end end
+  end
+
+  -- rows: buffer 5..13, FE/t 15..22, rods 24..H-6, time axis H-5
+  local c = Canvas.new(W - 5, 9, colors.black)
   graph(c, h.samples, "buf", 100, function(v) return bufColor(v) == colors.lime and colors.green or bufColor(v) end, 2)
+  frame(c, {})
   for _, p in ipairs({ cfg.bufMin, cfg.bufMax }) do
     local y = c.ph - round(p / 100 * c.ph) + 1
     for x = 2, c.pw, 3 do c:set(x, y, colors.white) end
   end
-  c:rect(1, 1, 1, c.ph, colors.gray)
   c:draw(5, 5)
-  text(2, 5, "100", colors.lightGray) text(2, 9, " 50", colors.lightGray) text(2, 14, "  0", colors.lightGray)
-  text(5, 15, "-" .. S.range, colors.lightGray) rtext(W - 1, 15, "now", colors.lightGray)
+  text(2, 5, "100", colors.lightGray) text(2, 9, " 50", colors.lightGray) text(2, 13, "  0", colors.lightGray)
 
-  text(2, 17, "FE/t", colors.white)
-  text(8, 17, "\7 GEN", colors.green) text(15, 17, "\7 DRAIN", colors.orange)
+  text(2, 14, "FE/t", colors.white)
+  text(8, 14, "\7 GEN", colors.green) text(15, 14, "\7 DRAIN", colors.orange)
   local maxV = 1
   for _, s in ipairs(h.samples) do maxV = math.max(maxV, s.gen, s.drain) end
   maxV = maxV * 1.1
-  local g = Canvas.new(W - 5, 7, colors.black)
+  local g = Canvas.new(W - 5, 8, colors.black)
   graph(g, h.samples, "gen", maxV, function() return colors.green end, 2)
   local n = #h.samples
   if n > 0 then
@@ -461,16 +471,18 @@ local function drawGraphs()
       g:set(x + 1, y, colors.orange)
     end
   end
-  g:rect(1, 1, 1, g.ph, colors.gray)
-  g:draw(5, 18)
-  rtext(W - 1, 17, "max " .. fmt(maxV), colors.lightGray) text(2, 24, "  0", colors.lightGray)
+  frame(g, { 50 })
+  g:draw(5, 15)
+  rtext(W - 1, 14, "max " .. fmt(maxV), colors.lightGray) text(2, 22, "  0", colors.lightGray)
 
-  text(2, 26, "RODS % IN", colors.white)
-  local r = Canvas.new(W - 5, math.max(4, H - 31), colors.black)
+  text(2, 23, "RODS % IN", colors.white)
+  local r = Canvas.new(W - 5, math.max(4, H - 29), colors.black)
   graph(r, h.samples, "rod", 100, function() return colors.lightBlue end, 2)
-  r:rect(1, 1, 1, r.ph, colors.gray)
-  r:draw(5, 27)
-  text(2, 27, "100", colors.lightGray) text(2, 26 + r.ch, "  0", colors.lightGray)
+  frame(r, { 50 })
+  r:draw(5, 24)
+  text(2, 24, "100", colors.lightGray) text(2, 23 + math.ceil(r.ch / 2), " 50", colors.lightGray)
+  text(2, 23 + r.ch, "  0", colors.lightGray)
+  text(5, 24 + r.ch, "-" .. S.range, colors.lightGray) rtext(W - 1, 24 + r.ch, "now", colors.lightGray)
 end
 
 local function drawSettings()
