@@ -2,7 +2,7 @@
 -- Built for a 2x3 advanced monitor at text scale 0.5 (36 x 38 characters).
 -- Settings are saved in /reactor.cfg
 
-local VERSION = "1.1"
+local VERSION = "1.2"
 local CFG_FILE = "/reactor.cfg"
 
 ---------------------------------------------------------------- config
@@ -380,7 +380,7 @@ local function drawMain()
   -- core
   text(2, 20, "CORE", colors.white)
   rtext(W - 1, 20, "rods " .. round(S.rod) .. "% in", colors.white)
-  local core = Canvas.new(24, 8, colors.gray)
+  local core = Canvas.new(23, 8, colors.gray)
   core:rect(3, 3, core.pw - 2, core.ph - 2, colors.black)
   local count = clamp(#S.rods, 1, 12)
   local inner = core.pw - 6
@@ -399,8 +399,8 @@ local function drawMain()
   end
   core:draw(2, 21)
   local tmax = math.max(cfg.scramTemp, 1)
-  vbar(27, 21, 3, 7, S.caseT / tmax * 100, colors.orange):draw(27, 21)
-  vbar(32, 21, 3, 7, S.fuelT / tmax * 100, colors.red):draw(32, 21)
+  vbar(27, 21, 4, 7, S.caseT / tmax * 100, colors.orange):draw(27, 21)
+  vbar(32, 21, 4, 7, S.fuelT / tmax * 100, colors.red):draw(32, 21)
   text(27, 28, "CASE", colors.white)
   text(32, 28, "FUEL", colors.white)
   text(2, 29, round(S.caseT) .. " / " .. round(S.fuelT) .. " C", colors.lightGray)
@@ -485,12 +485,12 @@ local function drawSettings()
 
   text(2, 11, "MANUAL RODS (turns AUTO off)", colors.lightGray)
   local function manual(d) return function() cfg.auto = false saveCfg() setRods(S.rod + d) end end
-  button(2, 13, 6, 14, "-10", colors.white, colors.gray, manual(-10))
-  button(8, 13, 11, 14, "-1", colors.white, colors.gray, manual(-1))
+  button(2, 13, 6, 15, "-10", colors.white, colors.gray, manual(-10))
+  button(8, 13, 11, 15, "-1", colors.white, colors.gray, manual(-1))
   local v = round(S.rod) .. "%"
-  text(13 + math.floor((10 - #v) / 2), 13, v, colors.lightBlue)
-  button(W - 9, 13, W - 6, 14, "+1", colors.white, colors.gray, manual(1))
-  button(W - 4, 13, W, 14, "+10", colors.white, colors.gray, manual(10))
+  text(13 + math.floor((10 - #v) / 2), 14, v, colors.lightBlue)
+  button(W - 9, 13, W - 6, 15, "+1", colors.white, colors.gray, manual(1))
+  button(W - 4, 13, W, 15, "+10", colors.white, colors.gray, manual(10))
 
   text(2, 17, "SAFETY", colors.lightGray)
   stepper(19, "Rods in above", cfg.scramTemp .. "C",
@@ -504,12 +504,12 @@ local function drawSettings()
   text(2, 25, cfg.coreSize ~= "" and cfg.coreSize or "not set", colors.white)
   rtext(W - 1, 25, "edit reactor.cfg", colors.lightGray)
 
-  button(8, 28, W - 7, 29, "EJECT WASTE NOW", colors.white, colors.red, function() rcall("doEjectWaste") end)
+  button(8, 28, W - 7, 30, "EJECT WASTE NOW", colors.white, colors.red, function() rcall("doEjectWaste") end)
   text(2, 32, "v" .. VERSION, colors.gray)
 end
 
 local function drawFooter()
-  local y1, y2 = H - 2, H - 1
+  local y1, y2 = H - 3, H - 1
   local bw = math.floor((W - 4) / 3)
   button(2, y1, 1 + bw, y2, "ON", S.on and colors.black or colors.white, S.on and colors.lime or colors.gray,
     function() rcall("setActive", true) end)
