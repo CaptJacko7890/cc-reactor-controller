@@ -2,7 +2,7 @@
 -- Built for a 2x3 advanced monitor at text scale 0.5 (36 x 38 characters).
 -- Settings are saved in /reactor.cfg
 
-local VERSION = "1.2"
+local VERSION = "1.3"
 local CFG_FILE = "/reactor.cfg"
 
 ---------------------------------------------------------------- config
@@ -510,12 +510,15 @@ end
 
 local function drawFooter()
   local y1, y2 = H - 3, H - 1
+  -- widths chosen so each label centres exactly: even for ON/AUTO, odd for OFF
   local bw = math.floor((W - 4) / 3)
+  if bw % 2 == 1 then bw = bw - 1 end
+  local x2 = 2 + bw + 1 + (bw + 1) + 1
   button(2, y1, 1 + bw, y2, "ON", S.on and colors.black or colors.white, S.on and colors.lime or colors.gray,
     function() rcall("setActive", true) end)
-  button(3 + bw, y1, 2 + bw * 2, y2, "OFF", S.on and colors.white or colors.black, S.on and colors.gray or colors.red,
+  button(3 + bw, y1, 3 + bw * 2, y2, "OFF", S.on and colors.white or colors.black, S.on and colors.gray or colors.red,
     function() rcall("setActive", false) end)
-  button(4 + bw * 2, y1, W - 1, y2, "AUTO", cfg.auto and colors.black or colors.white,
+  button(x2, y1, x2 + bw - 1, y2, "AUTO", cfg.auto and colors.black or colors.white,
     cfg.auto and colors.lightBlue or colors.gray, function() cfg.auto = not cfg.auto saveCfg() end)
 end
 
