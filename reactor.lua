@@ -2,7 +2,7 @@
 -- Built for a 2x3 advanced monitor at text scale 0.5 (36 x 38 characters).
 -- Settings are saved in /reactor.cfg
 
-local VERSION = "1.0"
+local VERSION = "1.1"
 local CFG_FILE = "/reactor.cfg"
 
 ---------------------------------------------------------------- config
@@ -380,7 +380,7 @@ local function drawMain()
   -- core
   text(2, 20, "CORE", colors.white)
   rtext(W - 1, 20, "rods " .. round(S.rod) .. "% in", colors.white)
-  local core = Canvas.new(26, 8, colors.gray)
+  local core = Canvas.new(24, 8, colors.gray)
   core:rect(3, 3, core.pw - 2, core.ph - 2, colors.black)
   local count = clamp(#S.rods, 1, 12)
   local inner = core.pw - 6
@@ -399,9 +399,9 @@ local function drawMain()
   end
   core:draw(2, 21)
   local tmax = math.max(cfg.scramTemp, 1)
-  vbar(29, 21, 3, 7, S.caseT / tmax * 100, colors.orange):draw(29, 21)
-  vbar(33, 21, 3, 7, S.fuelT / tmax * 100, colors.red):draw(33, 21)
-  text(28, 28, "CASE", colors.white)
+  vbar(27, 21, 3, 7, S.caseT / tmax * 100, colors.orange):draw(27, 21)
+  vbar(32, 21, 3, 7, S.fuelT / tmax * 100, colors.red):draw(32, 21)
+  text(27, 28, "CASE", colors.white)
   text(32, 28, "FUEL", colors.white)
   text(2, 29, round(S.caseT) .. " / " .. round(S.fuelT) .. " C", colors.lightGray)
   local coreTxt = (cfg.coreSize ~= "" and (cfg.coreSize .. "  ") or "") .. S.rodCount .. " ctrl rods"
